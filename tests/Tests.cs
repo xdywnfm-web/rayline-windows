@@ -169,7 +169,9 @@ namespace Rayline
             var u = Update.Read(real, 0);
             Is(u != null, true, "our own signature");
             Is(Update.Read(real, u.Build) == null, true, "the same build is no update");
-            Is(Update.Read(real.Replace("\\\"build\\\": ", "\\\"build\\\": 9"), 0) == null, true, "one changed number");
+string forged = real.Replace("\\\"build\\\":", "\\\"build\\\":9");
+            Is(forged != real, true, "the number was changed");
+            Is(Update.Read(forged, 0) == null, true, "one changed number");
         }
         static void QuoteTest()
         {
