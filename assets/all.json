@@ -1,0 +1,22 @@
+{
+  "log": {"loglevel": "warning", "access": "none"},
+  "inbounds": [{
+    "tag": "pc", "protocol": "tun", "port": 0,
+    "settings": {
+      "name": "Rayline",
+      "mtu": 1500,
+      "gateway": ["198.18.0.1/30", "fd6b:7661:6e74::1/64"],
+      "dns": ["9.9.9.9", "149.112.112.112"],
+      "autoSystemRoutingTable": ["0.0.0.0/1", "128.0.0.0/1", "::/1", "8000::/1"],
+      "autoSystemWfpBlockLeak": ["dns", "misconfigtun"]
+    }
+  }],
+  "outbounds": [
+    {"tag": "kvant", "protocol": "socks", "settings": {"address": "127.0.0.1", "port": 1080}},
+    {"tag": "drop", "protocol": "blackhole"}
+  ],
+  "routing": {"rules": [
+    {"ip": ["203.0.113.10"], "outboundTag": "drop"},
+    {"network": "udp", "port": "443", "outboundTag": "drop"}
+  ]}
+}

@@ -1,0 +1,5 @@
+{
+  "log": {"loglevel": "warning", "access": "none"},
+  "inbounds": [{"tag": "sites", "protocol": "http", "listen": "127.0.0.1", "port": 1081}],
+  "outbounds": [{"tag": "kvant", "protocol": "socks", "settings": {"address": "127.0.0.1", "port": 1080}}]
+}

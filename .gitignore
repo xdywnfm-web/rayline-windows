@@ -1,0 +1,14 @@
+# То, что собирается
+out/
+dist/
+# Профили, ключи и коды: им здесь не место, даже случайно
+*.rayline
+*.pem
+*.key
+client.json
+server.json
+run.json
+update-signing-key.json
+.env
+*.log
+__pycache__/

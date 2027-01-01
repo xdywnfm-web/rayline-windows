@@ -1,0 +1,185 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:r="clr-namespace:Rayline;assembly=Rayline">
+  <!-- Black and violet. Orange means that something is wrong, and nothing else. -->
+  <SolidColorBrush x:Key="Night" Color="#040207"/>
+  <SolidColorBrush x:Key="Mid" Color="#5B21B6"/>
+  <SolidColorBrush x:Key="Violet" Color="#7C3AED"/>
+  <SolidColorBrush x:Key="Light" Color="#A78BFA"/>
+  <SolidColorBrush x:Key="White" Color="#EDE9FE"/>
+  <SolidColorBrush x:Key="Grey" Color="#9A93B2"/>
+  <SolidColorBrush x:Key="Line" Color="#3A2370"/>
+  <SolidColorBrush x:Key="Panel" Color="#130A24"/>
+  <SolidColorBrush x:Key="Signal" Color="#FF8F5C"/>
+
+  <Style x:Key="Ring">
+    <Setter Property="Control.Template">
+      <Setter.Value><ControlTemplate><Border CornerRadius="10" BorderBrush="{StaticResource Light}" BorderThickness="1.5" Margin="-2"/></ControlTemplate></Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A text that can be clicked. -->
+  <Style x:Key="Plain" TargetType="r:Plate">
+    <Setter Property="Foreground" Value="{StaticResource White}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="r:Plate">
+          <Border x:Name="face" CornerRadius="{TemplateBinding Radius}" Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Background" Value="#2E7C3AED"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Opacity" Value="0.8"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Grey}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- Everything else. -->
+  <Style x:Key="Side" TargetType="r:Plate" BasedOn="{StaticResource Plain}">
+    <Setter Property="Background" Value="{StaticResource Panel}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="r:Plate">
+          <Border x:Name="face" CornerRadius="{TemplateBinding Radius}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Background" Value="#26144A"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Opacity" Value="0.8"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Grey}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- The one thing to do here. -->
+  <Style x:Key="Bright" TargetType="r:Plate" BasedOn="{StaticResource Plain}">
+    <Setter Property="Background" Value="{StaticResource White}"/>
+    <Setter Property="Foreground" Value="{StaticResource Night}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="r:Plate">
+          <Border x:Name="face" CornerRadius="{TemplateBinding Radius}" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="face" Property="Background" Value="White"/></Trigger>
+            <Trigger Property="IsPressed" Value="True"><Setter TargetName="face" Property="Opacity" Value="0.8"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="face" Property="Background" Value="{StaticResource Panel}"/>
+              <Setter Property="Foreground" Value="{StaticResource Grey}"/>
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- The cross and the line of the window. -->
+  <Style x:Key="Caption" TargetType="r:Plate" BasedOn="{StaticResource Plain}">
+    <Setter Property="Cursor" Value="Arrow"/>
+    <Setter Property="Foreground" Value="{StaticResource Grey}"/>
+    <Setter Property="Radius" Value="0"/>
+    <Setter Property="Focusable" Value="False"/>
+  </Style>
+
+  <!-- The main button is part of the figure, see cloud.hlsl. Here is only the place to click. -->
+  <Style x:Key="Nucleus" TargetType="r:Plate">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle">
+      <Setter.Value>
+        <Style><Setter Property="Control.Template"><Setter.Value><ControlTemplate><Ellipse Stroke="{StaticResource Light}" StrokeThickness="1.5" Margin="-11"/></ControlTemplate></Setter.Value></Setter></Style>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="r:Plate"><Ellipse Fill="Transparent"/></ControlTemplate></Setter.Value>
+    </Setter>
+    <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Cursor" Value="Arrow"/></Trigger></Style.Triggers>
+  </Style>
+
+  <!-- A switch. -->
+  <Style x:Key="Flip" TargetType="CheckBox">
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ring}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Border x:Name="face" Width="40" Height="22" CornerRadius="11" Background="{StaticResource Night}" BorderBrush="{StaticResource Grey}" BorderThickness="1">
+            <Ellipse x:Name="knob" Width="12" Height="12" Margin="4,0" Fill="{StaticResource Grey}" HorizontalAlignment="Left"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="face" Property="Background" Value="{StaticResource Violet}"/>
+              <Setter TargetName="face" Property="BorderBrush" Value="{StaticResource Violet}"/>
+              <Setter TargetName="knob" Property="Fill" Value="{StaticResource White}"/>
+              <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.6"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A line to type in, brighter while it takes the keyboard. -->
+  <Style x:Key="Field" TargetType="TextBox">
+    <Setter Property="Foreground" Value="{StaticResource White}"/>
+    <Setter Property="CaretBrush" Value="{StaticResource White}"/>
+    <Setter Property="SelectionBrush" Value="{StaticResource Violet}"/>
+    <Setter Property="FontSize" Value="17"/>
+    <Setter Property="Padding" Value="11,12"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <Border x:Name="face" CornerRadius="10" Background="#127C3AED" BorderBrush="{StaticResource Line}" BorderThickness="1" Padding="{TemplateBinding Padding}">
+            <ScrollViewer x:Name="PART_ContentHost" Style="{x:Null}"/>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="face" Property="BorderBrush" Value="{StaticResource Light}"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter Property="Foreground" Value="{StaticResource Grey}"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- A thin bar beside the rows. -->
+  <Style TargetType="ScrollBar">
+    <Setter Property="Width" Value="8"/>
+    <Setter Property="MinWidth" Value="8"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ScrollBar">
+          <Track x:Name="PART_Track" IsDirectionReversed="True" Width="8">
+            <Track.Thumb>
+              <Thumb>
+                <Thumb.Template><ControlTemplate TargetType="Thumb">
+                  <Border x:Name="bar" CornerRadius="2" Width="4" Background="{StaticResource Line}"/>
+                  <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="bar" Property="Background" Value="{StaticResource Violet}"/></Trigger></ControlTemplate.Triggers>
+                </ControlTemplate></Thumb.Template>
+              </Thumb>
+            </Track.Thumb>
+          </Track>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style TargetType="ToolTip">
+    <Setter Property="Foreground" Value="{StaticResource White}"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToolTip">
+          <Border Background="#1A1030" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="6" Padding="9,5"><ContentPresenter/></Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+</ResourceDictionary>
