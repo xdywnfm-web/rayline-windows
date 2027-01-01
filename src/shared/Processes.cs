@@ -47,6 +47,30 @@ namespace Rayline
         public static Job Mine { get { return mine.Value; } }
     }
 
+    /// Ctrl+Break for a program whose console nobody sees. Everybody at that console hears the key, also
+    /// who has sent it, and Windows takes away the protection against it at the moment of joining. So
+    /// another process of this program does that and may end by it.
+    static class Keys
+    {
+        [DllImport("kernel32.dll")] static extern bool AttachConsole(int id);
+        [DllImport("kernel32.dll")] static extern bool FreeConsole();
+        [DllImport("kernel32.dll")] static extern bool GenerateConsoleCtrlEvent(uint what, int group);
+        public const string Word = "--break";
+        public static void Send(int id)
+        {
+            FreeConsole();
+            if (AttachConsole(id) && GenerateConsoleCtrlEvent(1, 0)) System.Threading.Thread.Sleep(500);
+        }
+        public static bool Break(int id)
+        {
+            try
+            {
+                using (var p = Process.Start(new ProcessStartInfo(Names.AppFile, Word + " " + id) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Names.Folder })) return p != null;
+            }
+            catch (Win32Exception) { return false; }
+        }
+    }
+
     /// A program without a window that says something, line by line.
     sealed class Helper
     {
@@ -100,6 +124,13 @@ namespace Rayline
             try { if (!process.HasExited) process.Kill(); }
             catch (InvalidOperationException) { }
             catch (Win32Exception) { }
+        }
+        /// As the cross of its window would do, if it had one. The core then ends its connections with FIN,
+        /// like a browser and like the app for the Mac. Killed, Windows would send RST for each of them.
+        public void Stop(int milliseconds)
+        {
+            try { if (!process.HasExited && Keys.Break(Id)) process.WaitForExit(milliseconds); } catch (InvalidOperationException) { }
+            Kill();
         }
         public void WaitForEnd(int milliseconds)
         {

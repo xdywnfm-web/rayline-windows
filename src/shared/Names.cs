@@ -9,7 +9,7 @@ using System.Runtime.Versioning;
 [assembly: AssemblyProduct("Rayline")]
 [assembly: AssemblyCompany("Rayline")]
 [assembly: AssemblyVersion("0.9.14.0")]
-[assembly: AssemblyFileVersion("0.9.14.4")]
+[assembly: AssemblyFileVersion("0.9.14.5")]
 
 namespace Rayline
 {
@@ -19,7 +19,7 @@ namespace Rayline
         public const string App = "Rayline";
         public const string Version = "0.9.14";
         /// Of everything around the core. It grows with every setup that is given away.
-        public const string Build = "4";
+        public const string Build = "5";
         public const string Core = "Kvant 0.9.14";
         public const string Service = "RaylineTunnel";
         public const string Pipe = "RaylineTunnel";

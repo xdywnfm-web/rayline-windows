@@ -44,6 +44,7 @@ namespace Rayline
         public static Func<string> Of(Model m, string home, int port)
         {
             var p = m.Current;
+            var reach = m.Reach;
             var b = new StringBuilder();
             b.AppendLine("Отчёт Rayline " + Names.Version + ", сборка " + Names.Build + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm zzz"));
             b.AppendLine("Состояние: " + m.Phase + ", режим " + m.Reach + ", туннель " + (m.Tunnel ?? "нет") + ", на экране «" + m.Headline + "»");
@@ -69,6 +70,7 @@ namespace Rayline
                 });
                 Try(b, "Как обычно идёт интернет", () => Check(0));
                 if (port > 0) Try(b, "Через сервер", () => Check(port));
+                Try(b, "Discord", () => Doctor.Describe(reach, port));
                 Tail(b, "Журнал окна", Path.Combine(home, "log.txt"));
                 Tail(b, "Журнал службы", Path.Combine(Names.Folder, "state", "log.txt"));
                 return b.ToString();

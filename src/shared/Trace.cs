@@ -165,6 +165,54 @@ namespace Rayline
             catch (InvalidOperationException) { return Flow.Frozen; }
             finally { if (client != null) client.Close(); }
         }
+        /// Whether a site answers at all, with whatever.
+        public static bool Opens(string host, string path, int viaPort, int milliseconds)
+        {
+            TcpClient client = null;
+            var end = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            try
+            {
+                client = new TcpClient(AddressFamily.InterNetwork);
+                var to = IPAddress.Loopback;
+                if (viaPort == 0)
+                {
+                    var lookup = Dns.GetHostAddressesAsync(host);
+                    if (!lookup.Wait(Left(end))) return false;
+                    to = Array.Find(lookup.Result, a => a.AddressFamily == AddressFamily.InterNetwork);
+                    if (to == null) return false;
+                }
+                if (!client.ConnectAsync(to, viaPort == 0 ? 443 : viaPort).Wait(Left(end))) return false;
+                client.ReceiveTimeout = client.SendTimeout = Left(end);
+                var net = client.GetStream();
+                if (viaPort > 0)
+                {
+                    Write(net, "CONNECT " + host + ":443 HTTP/1.1\r\nHost: " + host + ":443\r\n\r\n");
+                    string head = "";
+                    while (!head.EndsWith("\r\n\r\n") && head.Length < 4096)
+                    {
+                        int b = net.ReadByte();
+                        if (b < 0) return false;
+                        head += (char)b;
+                    }
+                    if (!head.StartsWith("HTTP/1.1 200")) return false;
+                }
+                using (var tls = new SslStream(net, false))
+                {
+                    if (!tls.AuthenticateAsClientAsync(host, null, SslProtocols.Tls12, false).Wait(Left(end))) return false;
+                    Write(tls, "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\nUser-Agent: curl/8\r\nAccept: */*\r\nConnection: close\r\n\r\n");
+                    var room = new byte[16];
+                    int n = tls.Read(room, 0, room.Length);
+                    return n > 0 && Encoding.ASCII.GetString(room, 0, n).StartsWith("HTTP/");
+                }
+            }
+            catch (AggregateException) { return false; }
+            catch (AuthenticationException) { return false; }
+            catch (IOException) { return false; }
+            catch (SocketException) { return false; }
+            catch (ObjectDisposedException) { return false; }
+            catch (InvalidOperationException) { return false; }
+            finally { if (client != null) client.Close(); }
+        }
         static int Left(DateTime end) { return Math.Max(1, (int)(end - DateTime.UtcNow).TotalMilliseconds); }
         static void Write(Stream s, string text)
         {

@@ -32,11 +32,46 @@ namespace Rayline
         {
             Console.OutputEncoding = Encoding.UTF8;
             if (args.Contains("--frames")) { Frames(); return 0; }
+            if (args.Length == 2 && args[0] == "--picture") { Picture(args[1]); return 0; }
+            // What the check of Discord sees here. It changes nothing.
+            if (args.Length == 2 && args[0] == "--discord")
+            {
+                int port = int.Parse(args[1]);
+                Console.WriteLine(Doctor.Describe(Reach.All, port));
+                var f = Doctor.Look(Reach.All, port);
+                Console.WriteLine(f == null ? "nothing to say" : f.Line + " | " + f.Button + (f.Issue == null ? "" : " | " + f.Issue.Title + ": " + f.Issue.Hint));
+                return 0;
+            }
             foreach (var test in typeof(Tests).GetMethods(BindingFlags.Static | BindingFlags.NonPublic).Where(m => m.Name.EndsWith("Test")))
                 try { test.Invoke(null, null); }
                 catch (TargetInvocationException e) { failed++; Console.WriteLine("FAILED " + test.Name + ": " + e.InnerException); }
             Console.WriteLine(count + " checks, " + failed + " failed");
             return failed == 0 ? 0 : 1;
+        }
+
+        /// The words of the window, painted into memory. It needs no screen and has no figure.
+        static void Picture(string file)
+        {
+            string home = Path.Combine(Path.GetTempPath(), "rayline-picture-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(home);
+            var app = new System.Windows.Application();
+            var model = new Model(home, app.Dispatcher);
+            var window = new MainWindow(model);
+            window.Loaded += async (s, e) =>
+            {
+                await System.Threading.Tasks.Task.Delay(700);
+                var root = (System.Windows.FrameworkElement)window.Content;
+                var b = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+                b.Render(root);
+                var png = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(b));
+                using (var f = File.Create(file)) png.Save(f);
+                window.MayClose = true;
+                window.Close();
+            };
+            model.Open();
+            app.Run(window);
+            Directory.Delete(home, true);
         }
 
         /// How many pictures the figure really shows, in the real window with an empty home.
@@ -239,6 +274,25 @@ string forged = real.Replace("\\\"build\\\":", "\\\"build\\\":9");
                 Is(File.Exists(Path.Combine(vault.Folder(p), "run.json")), false, "nothing is left of a run");
                 vault.Rename(p, "Дом");
                 Is(vault.All()[0].Name, "Дом", "another name");
+                // An update that loses everything, one that takes only the name, and one that does no harm.
+                string profiles = Path.Combine(home, "Profiles");
+                vault.Save();
+                Directory.Delete(profiles, true);
+                Is(vault.Recover(), 1, "a lost server comes back");
+                Is(vault.All()[0].Name, "Дом", "with its name");
+                Is(vault.All()[0].SiteCount, 2, "and with its list");
+                vault.Prepare(vault.All()[0], 1099, false, false);
+                Is(Directory.Exists(Path.Combine(home, "Spare")), false, "no copy is left");
+                vault.Save();
+                vault.Rename(p, "Новое имя");
+                Is(vault.Recover(), 0, "nothing was lost");
+                Is(vault.All()[0].Name, "Новое имя", "a newer name stays");
+                vault.Save();
+                vault.Recover();
+                File.WriteAllText(Path.Combine(vault.Folder(p), "info.json"), "{half");
+                Is(vault.All().Count, 1, "a server without its name is still there");
+                vault.Prepare(vault.All()[0], 1099, false, false);
+                vault.Save(p);
                 File.AppendAllText(Path.Combine(vault.Folder(p), "client.json"), " ");
                 Throws(Issue.Changed, () => vault.Prepare(p, 1099, false, false), "a changed file");
                 vault.Remove(p);

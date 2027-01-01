@@ -81,9 +81,11 @@ namespace Rayline
         {
             // After a hard end Windows still has the proxy of the last run.
             proxy.Release();
+            vault.Recover();
             vault.Tidy();
             TidyUpdate();
-            try { settings = Json.TryParse(File.ReadAllText(SettingsFile)); } catch (IOException) { }
+            foreach (var file in new[] { SettingsFile, SettingsFile + ".old" })
+                if (settings == null) try { settings = Json.TryParse(File.ReadAllText(file)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             if (settings == null || settings.Is != Json.Kind.Object) settings = Json.Object();
             string reach = settings["reach"].AsText;
             Reach = reach == "sites" ? Reach.Sites : reach == "chosen" ? Reach.Chosen : Reach.All;
@@ -109,7 +111,14 @@ namespace Rayline
         void Keep(string name, Json value)
         {
             settings[name] = value;
-            try { File.WriteAllText(SettingsFile, settings.ToString()); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            // In one step, so that a power failure leaves the old ones or the new ones and never a half.
+            try
+            {
+                File.WriteAllText(SettingsFile + ".new", settings.ToString());
+                if (File.Exists(SettingsFile)) File.Replace(SettingsFile + ".new", SettingsFile, SettingsFile + ".old"); else File.Move(SettingsFile + ".new", SettingsFile);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         bool told;
         /// Several changes at once are one for the window.
@@ -219,9 +228,20 @@ namespace Rayline
         int seconds, bypass;
         bool counting;
 
+        int tries, askAt;
+        static readonly Random chance = new Random();
+        /// Longer and longer, and never the same: no browser knocks at a fixed beat.
+        int Pause()
+        {
+            int least = Trouble == Issue.Frozen ? 25 : tries < 3 ? 4 : tries < 8 ? 12 : 35;
+            return least + chance.Next(least);
+        }
+
         async void Second()
         {
             seconds++;
+            if (!Running) { Found = null; lookAt = 0; }
+            else if (lookAt != 0 && seconds >= lookAt) { lookAt = 0; LookAtDiscord(); }
             // Who leaves it open for days hears of it as well. Without an answer it asks sooner.
             if (seconds % (askedForUpdate ? 21600 : 900) == 0) LookForUpdate(false);
             if (Running && !counting)
@@ -235,7 +255,9 @@ namespace Rayline
             if (Running && seconds % 3 == 0 && Reach == Reach.Sites && proxied)
                 bypass = proxy.IsOurs(port) || !Online ? 0 : bypass + 1;
             // While something is wrong, ask again, so that the window tells the truth soon.
-            if (Running && Trouble != null && seconds % (Trouble == Issue.Frozen ? 20 : 5) == 0) Ask();
+            if (!Running || Trouble == null) { tries = 0; askAt = 0; }
+            else if (askAt == 0) askAt = seconds + Pause();
+            else if (seconds >= askAt) { tries++; askAt = seconds + Pause(); Ask(); }
             if (Running || Phase == Phase.Restarting) Tell();
         }
         void Add(KeyValuePair<long, long>? counted)
@@ -383,7 +405,7 @@ namespace Rayline
                 profile.OtherWay = !profile.OtherWay;
                 var old = core;
                 core = null;
-                await Task.Run(() => old.Kill());
+                await Task.Run(() => old.Stop());
                 if (mine != run) return false;
                 await StartCore(mine, new List<int> { port });
                 if (mine != run) return false;
@@ -412,6 +434,7 @@ namespace Rayline
         {
             Phase = Phase.Running;
             Started = DateTime.UtcNow;
+            lookAt = seconds + (Reach == Reach.All ? 14 : 3);
             if (Moved != 0 && Reach == Reach.Chosen) Say("Порт " + Moved + " занят, сейчас работает " + port, 8);
             Tell();
         }
@@ -437,7 +460,7 @@ namespace Rayline
                 fresh.OnGone = () => Later(mine, () => { if (core == fresh) Lost(); });
                 core = fresh;
                 string said = await fresh.Start();
-                if (mine != run) { fresh.Kill(); return; }
+                if (mine != run) { fresh.Stop(); return; }
                 if (said == null) return;
                 core = null;
                 Log.Note("the core has refused: " + (CoreRun.IsPort(said) ? "port" : said == "slow" ? "slow" : "profile"));
@@ -546,7 +569,7 @@ namespace Rayline
             await Task.Run(() =>
             {
                 if (oldBridge != null) oldBridge.Kill();
-                if (oldCore != null) oldCore.Kill();
+                if (oldCore != null) oldCore.Stop();
                 if (profile != null) vault.Clean(profile);
             });
             port = corePort = 0;
@@ -571,6 +594,8 @@ namespace Rayline
             Reach = reach;
             Keep("reach", reach == Reach.All ? "all" : reach == Reach.Sites ? "sites" : "chosen");
             WayProblem = null;
+            Found = null;
+            lookAt = seconds + (reach == Reach.All ? 18 : 3);
             if (Active)
             {
                 // The new way first, so that nothing goes past the server in between.
@@ -676,7 +701,8 @@ namespace Rayline
                 Current.OtherWay = !Current.OtherWay;
                 Log.Note("sites go over " + Current.SitesOver + " now");
                 crossing = true;
-                core.Kill();
+                var old = core;
+                await Task.Run(() => old.Stop());
                 return;
             }
             Trouble = Issue.Frozen;
@@ -706,6 +732,39 @@ namespace Rayline
             Tell();
         }
         public void Woke() { NetworkChanged(); }
+
+        // MARK: a program that does not work
+
+        internal Doctor.Finding Found { get; private set; }
+        int lookAt;
+        /// Discord needs some seconds to notice that its old connections are dead.
+        async void LookAtDiscord()
+        {
+            int mine = run, at = corePort;
+            var reach = Reach;
+            var found = await Task.Run(() =>
+            {
+                // It only helps, so nothing in it may disturb the connection.
+                try { return Doctor.Look(reach, at); }
+                catch (Exception e) { Log.Note("discord: " + e.GetType().Name); return null; }
+            });
+            if (mine != run || !Running || reach != Reach) return;
+            Found = found;
+            // Once more: a waiting Discord often comes back by itself.
+            if (found != null && found.Cure != Doctor.Cure.AllTraffic) lookAt = seconds + 30;
+            Tell();
+        }
+        public void CureDiscord()
+        {
+            var found = Found;
+            if (found == null) return;
+            if (found.Cure == Doctor.Cure.AllTraffic) { Found = null; Choose(Reach.All); return; }
+            if (found.Cure == Doctor.Cure.Explain) { Problem = found.Issue; Tell(); return; }
+            Found = null;
+            lookAt = seconds + 25;
+            Task.Run(() => Doctor.RestartDiscord());
+            Say("Перезапускаем Discord", 4);
+        }
 
         // MARK: a newer build
 
@@ -769,6 +828,7 @@ namespace Rayline
                     Tell();
                     bool on = Active;
                     if (on) Keep("resume", true);
+                    await Task.Run(() => vault.Save());
                     // Windows asks for the permission. Then the setup closes this window itself.
                     try
                     {
@@ -876,6 +936,7 @@ namespace Rayline
         {
             proxy.Release();
             if (tunnel != null) tunnel.Drop();
+            if (core != null) core.Stop(700);
         }
 
         // MARK: profiles

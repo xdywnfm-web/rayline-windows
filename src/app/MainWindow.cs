@@ -98,7 +98,7 @@ namespace Rayline
             ways = new Ways(new[] { "Весь трафик", "Только сайты", "Вручную" }, "way", i => m.Choose((Reach)i)) { HorizontalAlignment = HorizontalAlignment.Center };
             wayNote = Make.Word("", 12.5, FontWeights.Normal, Ink.Grey);
             address = new Plate("Plain", Make.Row(7, Make.Word("", 13, FontWeights.Medium), Make.Sign(Glyph.Copy, 12, Ink.Light)), m.CopyAddress, "Скопировать адрес прокси", "address") { Padding = new Thickness(6, 4, 6, 4), Radius = new CornerRadius(6) };
-            more = new Plate("Plain", Make.Word("Подробнее", 12.5, FontWeights.Medium, Ink.Light), () => m.Show(m.Reach == Reach.Chosen ? Pane.Help : Pane.Ways), null, "more") { Padding = new Thickness(5, 4, 5, 4), Radius = new CornerRadius(6) };
+            more = new Plate("Plain", Make.Word("Подробнее", 12.5, FontWeights.Medium, Ink.Light), () => { if (m.Running && m.Concern == null && m.Found != null) m.CureDiscord(); else m.Show(m.Reach == Reach.Chosen ? Pane.Help : Pane.Ways); }, null, "more") { Padding = new Thickness(5, 4, 5, 4), Radius = new CornerRadius(6) };
             below = Make.Row(3, wayNote, address, more);
             below.HorizontalAlignment = HorizontalAlignment.Center;
             paste = new Plate("Side", Make.Row(8, Make.Sign(Glyph.Paste, 14, Ink.Light), Make.Word("Вставить строку kvant://", 13.5, FontWeights.Medium)), m.Paste, "Профиль из буфера обмена  Ctrl+V", "paste")
@@ -309,10 +309,12 @@ namespace Rayline
             paste.IsEnabled = !m.Importing;
             ways.Show((int)m.Reach, g.Mix(12.5, 13.5), Math.Round(g.Mix(34, 38)), Move.IsQuiet);
             ways.IsEnabled = m.Free || m.Active;
-            wayNote.Text = m.WayNote;
+            var found = m.Running && m.Concern == null ? m.Found : null;
+            wayNote.Text = found != null ? found.Line : m.WayNote;
+            wayNote.Foreground = found != null && found.Cure != Doctor.Cure.AllTraffic ? Ink.White : Ink.Grey;
             See(address, m.Reach == Reach.Chosen);
             ((TextBlock)((StackPanel)address.Content).Children[0]).Text = m.Address;
-            ((TextBlock)more.Content).Text = m.Reach == Reach.Chosen ? "Как это сделать" : "Подробнее";
+            ((TextBlock)more.Content).Text = found != null ? found.Button : m.Reach == Reach.Chosen ? "Как это сделать" : "Подробнее";
 
             See(left, m.Active);
             See(right, m.Active);

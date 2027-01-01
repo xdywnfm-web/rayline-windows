@@ -24,9 +24,10 @@ namespace Rayline
         [STAThread]
         static int Main(string[] args)
         {
+            int parent;
+            if (args.Length == 2 && args[0] == Keys.Word && int.TryParse(args[1], out parent)) { Keys.Send(parent); return 0; }
             string home = Home;
             Directory.CreateDirectory(home);
-            int parent;
             if (args.Length == 2 && args[0] == "--guard" && int.TryParse(args[1], out parent)) { SystemProxy.Guard(parent, home); return 0; }
             if (args.Length == 1 && args[0] == "--restore") { SystemProxy.Restore(home); return 0; }
             bool quit = args.Length == 1 && args[0] == "--quit";

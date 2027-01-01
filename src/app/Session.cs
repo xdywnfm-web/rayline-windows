@@ -62,7 +62,8 @@ namespace Rayline
         {
             return error.Contains("another program already answers") || error.Contains("cannot listen on");
         }
-        public void Kill() { helper.Kill(); helper.WaitForEnd(3000); }
+        /// Softly, so that the network sees the end of a visit and not a crash.
+        public void Stop(int milliseconds = 2500) { helper.Stop(milliseconds); helper.WaitForEnd(3000); }
     }
 
     /// Xray between the programs of this computer and the core: it understands the requests for pages

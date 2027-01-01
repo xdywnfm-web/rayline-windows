@@ -163,6 +163,8 @@ namespace Rayline
         {
             var c = Json.Parse(Client.ToString());
             c["listen"] = "127.0.0.1:" + port;
+            // At the end nobody waits for flows that are still open.
+            if (c["limits"].Is == Json.Kind.Object) c["limits"]["drain_secs"] = 1;
             if (OtherWay && HasOtherWay)
             {
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
@@ -271,13 +273,22 @@ namespace Rayline
                 Guid id;
                 if (!Guid.TryParse(Path.GetFileName(dir), out id)) continue;
                 try { all.Add(Open(dir)); }
-                catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { Log.Note("a profile cannot be read"); }
+                catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException || e is Issue) { Log.Note("a profile cannot be read"); }
             }
             return all.OrderBy(p => p.Added).ToList();
         }
         static Profile Open(string dir)
         {
-            var i = Json.Parse(File.ReadAllText(Path.Combine(dir, "info.json")));
+            // Without its name a server still works, so that is no reason to hide it.
+            string about = Path.Combine(dir, "info.json");
+            var i = File.Exists(about) ? Json.TryParse(File.ReadAllText(about)) : null;
+            if (i == null || i.Is != Json.Kind.Object)
+            {
+                Log.Note("a server has lost its name");
+                i = Json.Object();
+                i["name"] = "Сервер";
+                i["digest"] = Digest(Files(Path.Combine(dir, "client.json")));
+            }
             DateTime added;
             DateTime.TryParse(i["added"].AsText, null, System.Globalization.DateTimeStyles.RoundtripKind, out added);
             return new Profile
@@ -286,6 +297,51 @@ namespace Rayline
                 Sites = i["sites"].AsText ?? "", Home = i["home"].AsBool, Padding = i["padding"].AsText, OtherWay = i["other"].AsBool,
                 Client = Json.Parse(File.ReadAllText(Path.Combine(dir, "client.json"))),
             };
+        }
+        // MARK: nothing of it gets lost
+
+        string Spare { get { return Path.Combine(Path.GetDirectoryName(root), "Spare"); } }
+        static void Copy(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(from)) if (Path.GetFileName(f) != Settings) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        }
+        static IEnumerable<string> Folders(string of)
+        {
+            Guid id;
+            return Directory.Exists(of) ? Directory.GetDirectories(of).Where(d => Guid.TryParse(Path.GetFileName(d), out id)) : new string[0];
+        }
+        /// Right before an update. The setup leaves these folders alone, but a server that is lost cannot
+        /// be had again without its owner.
+        public void Save()
+        {
+            try
+            {
+                Delete(Spare);
+                foreach (var dir in Folders(root)) Copy(dir, Path.Combine(Spare, Path.GetFileName(dir)));
+            }
+            catch (IOException) { Log.Note("no spare copy"); }
+            catch (UnauthorizedAccessException) { Log.Note("no spare copy"); }
+        }
+        /// Right after it: brings back what is missing, and then the copy goes, because the logins are in it.
+        public int Recover()
+        {
+            int back = 0;
+            try
+            {
+                foreach (var dir in Folders(Spare))
+                {
+                    string own = Path.Combine(root, Path.GetFileName(dir));
+                    if (File.Exists(Path.Combine(own, "client.json")) && File.Exists(Path.Combine(own, "info.json"))) continue;
+                    Copy(dir, own);
+                    back++;
+                }
+                Delete(Spare);
+            }
+            catch (IOException) { Log.Note("the spare copy is not readable"); }
+            catch (UnauthorizedAccessException) { Log.Note("the spare copy is not readable"); }
+            if (back > 0) Log.Note("servers brought back: " + back);
+            return back;
         }
         /// What an interrupted import has left. The login is in there.
         public void Tidy()
