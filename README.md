@@ -9,7 +9,7 @@
 ![Windows 10 и 11](https://img.shields.io/badge/Windows-10%20%7C%2011-7C3AED?style=flat-square&labelColor=130A24)
 ![C# и WPF](https://img.shields.io/badge/C%23-WPF%20%2B%20Direct3D%2011-A78BFA?style=flat-square&labelColor=130A24)
 ![Ядро](https://img.shields.io/badge/ядро-Kvant%200.9.14-5B21B6?style=flat-square&labelColor=130A24)
-![Закрытый код](https://img.shields.io/badge/код-закрытый-3A2370?style=flat-square&labelColor=130A24)
+![Последняя сборка](https://img.shields.io/github/v/release/xdywnfm-web/rayline-releases?style=flat-square&labelColor=130A24&color=3A2370&label=сборка)
 
 <img src="docs/images/connect.gif" width="630" alt="Rayline подключается: кольцо раскрывается в сферу">
 
