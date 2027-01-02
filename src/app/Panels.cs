@@ -465,6 +465,7 @@ namespace Rayline
             if (m.Restarts > 0) Item("Перезапуски ядра после сбоя", m.Restarts.ToString(), Ink.Signal);
             Item("Транспорт", p.Transports);
             if (p.HasOtherWay) Item("Сайты идут по", p.SitesOver + (p.OtherWay ? ", подобрано для этой сети" : ""));
+            if (p.CanMoveCalls) Item("Звонки идут по", p.CallsByTcp ? "HTTP/2, сеть портит UDP" : m.WithoutUdp ? "HTTP/2" : "HTTP/3");
             if (m.WithoutUdp) Hint(Issue.WithoutUdp);
             Item("Доступ к узлу", p.Addresses);
             Item("Внутреннее имя", p.IsEch ? "ECH обязателен" : "Без ECH");

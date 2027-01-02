@@ -158,6 +158,24 @@ namespace Rayline
             }
         }
 
+        /// Calls take TCP like the pages, because this network spoils UDP on its way to the server.
+        public bool CallsByTcp;
+        /// Since when. Networks change, so it is tried anew after some days.
+        public DateTime CallsSince;
+        static bool IsForCalls(Json route, string h2, string h3)
+        {
+            return route["network"].AsText == "udp" && route["ports"].Count + route["domains"].Count + route["ips"].Count + route["lists"].Count == 0 &&
+                h2 != null && h3 != null && route["via"].AsText == h3;
+        }
+        public bool CanMoveCalls
+        {
+            get
+            {
+                string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
+                return Client["routes"].Items.Any(r => IsForCalls(r, h2, h3));
+            }
+        }
+
         /// The settings for one run. The file of the profile stays as it came.
         internal Json Run(int port, bool onlyEch)
         {
@@ -174,6 +192,11 @@ namespace Rayline
                     r["via"] = quic ? h2 : h3;
                     if (quic) r.Remove("fallback"); else r["fallback"] = Json.List(h2);
                 }
+            }
+            if (CallsByTcp && CanMoveCalls)
+            {
+                string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
+                foreach (var r in c["routes"].Items.Where(r => IsForCalls(r, h2, h3))) { r["via"] = h2; r.Remove("fallback"); }
             }
             if (Padding != null && CanChoosePadding) foreach (var e in c["endpoints"].Items.Where(IsPrivate)) e["padding"] = Padding;
             if (onlyEch)
@@ -204,6 +227,7 @@ namespace Rayline
             i["home"] = Home;
             i["padding"] = Padding;
             i["other"] = OtherWay;
+            if (CallsByTcp) i["calls"] = CallsSince.ToUniversalTime().ToString("o");
             return i;
         }
     }
@@ -289,12 +313,14 @@ namespace Rayline
                 i["name"] = "Сервер";
                 i["digest"] = Digest(Files(Path.Combine(dir, "client.json")));
             }
-            DateTime added;
+            DateTime added, calls;
             DateTime.TryParse(i["added"].AsText, null, System.Globalization.DateTimeStyles.RoundtripKind, out added);
+            bool byTcp = DateTime.TryParse(i["calls"].AsText, null, System.Globalization.DateTimeStyles.RoundtripKind, out calls);
             return new Profile
             {
                 Id = Path.GetFileName(dir), Name = i["name"].AsText ?? "Сервер", Added = added, Digest = i["digest"].AsText,
                 Sites = i["sites"].AsText ?? "", Home = i["home"].AsBool, Padding = i["padding"].AsText, OtherWay = i["other"].AsBool,
+                CallsByTcp = byTcp, CallsSince = calls,
                 Client = Json.Parse(File.ReadAllText(Path.Combine(dir, "client.json"))),
             };
         }

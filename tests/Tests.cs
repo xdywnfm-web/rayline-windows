@@ -33,6 +33,19 @@ namespace Rayline
             Console.OutputEncoding = Encoding.UTF8;
             if (args.Contains("--frames")) { Frames(); return 0; }
             if (args.Length == 2 && args[0] == "--picture") { Picture(args[1]); return 0; }
+            // --voice PORT: the look after the start. --voice PORT SECONDS: as along with a call.
+            if (args.Length > 1 && args[0] == "--voice")
+            {
+                int port = int.Parse(args[1]);
+                if (args.Length == 2) { var l = Voice.Try(port, 4500, System.Threading.CancellationToken.None); Console.WriteLine(l == null ? "nothing" : l + (l.Bad ? ", BAD" : ", good")); return 0; }
+                var end = new System.Threading.CancellationTokenSource(int.Parse(args[2]) * 1000);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var line = new Voice.Line();
+                bool bad = Voice.Watch(port, end.Token, line);
+                Console.WriteLine((bad ? "MOVE after " : "stays for ") + clock.ElapsedMilliseconds / 1000 + " s, " + line);
+                return 0;
+            }
+            if (args.Length == 1 && args[0] == "--calling") { Console.WriteLine(Doctor.IsCalling ? "a call" : "no call"); return 0; }
             // What the check of Discord sees here. It changes nothing.
             if (args.Length == 2 && args[0] == "--discord")
             {
@@ -267,6 +280,18 @@ string forged = real.Replace("\\\"build\\\":", "\\\"build\\\":9");
                 Is(Helper.Run(Names.CoreFile, "check -c run.json", vault.Folder(p)).Code, 0, "the core takes the other transport");
                 Is(Helper.Run(Names.CoreFile, "route list -c run.json", vault.Folder(p)).Out.Contains("https-h3-datagram, else https-h2 (TCP)"), true, "TCP goes over HTTP/3 first");
                 p.OtherWay = false;
+                Is(p.CanMoveCalls, true, "calls have another way");
+                Is(new Voice.Line { Asked = 90, Lost = 66, Silences = 3 }.Bad, true, "a deaf way");
+                Is(new Voice.Line { Asked = 90, Lost = 4, Silences = 1 }.Bad, false, "one pause");
+                Is(new Voice.Line { Asked = 90, Lost = 100 }.Bad, false, "no answer says nothing");
+                (p.CallsByTcp, p.CallsSince) = (true, DateTime.UtcNow);
+                vault.Save(p);
+                Is(vault.All()[0].CallsByTcp, true, "calls stay on TCP");
+                vault.Prepare(p, 1099, false, false);
+                var udp = Json.Parse(File.ReadAllText(Path.Combine(vault.Folder(p), "run.json")))["routes"].Items.First(r => r["network"].AsText == "udp");
+                Is(p.Client["endpoints"].Items.First(x => x["name"].AsText == udp["via"].AsText)["transport"].AsText.Contains("h3"), false, "calls over HTTP/2");
+                Is(Helper.Run(Names.CoreFile, "check -c run.json", vault.Folder(p)).Code, 0, "the core takes calls over HTTP/2");
+                p.CallsByTcp = false;
                 p.Padding = "shield";
                 vault.Prepare(p, 1099, false, false);
                 Is(File.ReadAllText(Path.Combine(vault.Folder(p), "run.json")).Contains("\"padding\": \"shield\""), true, "the padding of a run");

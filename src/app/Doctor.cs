@@ -27,7 +27,11 @@ namespace Rayline
         static readonly string Discord = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Discord");
 
         static List<Process> Running() { return new[] { "Discord", "DiscordPTB", "DiscordCanary" }.SelectMany(Process.GetProcessesByName).ToList(); }
+        /// Since 2026 the voice and the picture have a process of their own.
+        static List<int> Parts() { return Running().Concat(Process.GetProcessesByName("discord_media")).Select(p => p.Id).ToList(); }
         public static bool HasDiscord { get { return Running().Count > 0; } }
+        /// Somebody is in a voice channel now.
+        public static bool IsCalling { get { return Voice.IsCalling(Parts()); } }
 
         /// What was put there for Discord without this program.
         public static List<string> Fixes()
@@ -35,7 +39,7 @@ namespace Rayline
             var all = new List<string>();
             try
             {
-                if (Directory.Exists(Discord) && Directory.GetDirectories(Discord, "app-*").Any(d => new[] { "version.dll", "drover.ini" }.Any(f => File.Exists(Path.Combine(d, f)))))
+                if (Directory.Exists(Discord) && Directory.GetDirectories(Discord, "app-*").Concat(Directory.GetDirectories(Discord, "phoenix*")).Any(d => new[] { "version.dll", "drover.ini" }.Any(f => File.Exists(Path.Combine(d, f)))))
                     all.Add("Drover внутри Discord");
             }
             catch (IOException) { }
@@ -123,7 +127,7 @@ namespace Rayline
                 return new Finding { Line = "Discord не открывается", Button = "Почему", Cure = Cure.Explain, Issue = issue };
             }
             int inside, past;
-            Count(all.Select(p => p.Id).ToList(), out inside, out past);
+            Count(Parts(), out inside, out past);
             Log.Note("discord: opens, connections inside " + inside + ", past " + past + ", fixes " + fixes.Count);
             if (fixes.Count > 0 && inside == 0) return new Finding { Line = "Discord не открывается", Button = "Почему", Cure = Cure.Explain, Issue = Fixed(fixes) };
             // It was there before the tunnel and waits for an answer that cannot come any more.
@@ -148,7 +152,7 @@ namespace Rayline
         {
             int inside, past;
             var all = Running();
-            Count(all.Select(p => p.Id).ToList(), out inside, out past);
+            Count(Parts(), out inside, out past);
             return (all.Count > 0 ? "запущен, соединений в туннеле " + inside + ", мимо " + past : "не запущен") +
                 ", сайт " + (Trace.Opens("discord.com", "/api/v9/gateway", 0, 5000) ? "открывается" : "не открывается") +
                 (corePort > 0 ? ", с сервера " + (Trace.Opens("discord.com", "/api/v9/gateway", corePort, 6000) ? "открывается" : "не открывается") : "") +

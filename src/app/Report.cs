@@ -52,6 +52,7 @@ namespace Rayline
             if (p != null)
                 b.AppendLine("Профиль: " + p.Transports + ", адрес " + p.Addresses + ", сайты по " + (p.SitesOver ?? "одному пути") + ", исключений " + p.SiteCount +
                     (p.HasDirectRules ? ", есть direct" : "") + ", заполнение " + (p.Padding ?? string.Join("/", p.Paddings)) + (m.WithoutUdp ? ", UDP до сервера не доходит" : ""));
+            if (p != null) b.AppendLine("Звонки: " + (!p.CanMoveCalls ? "один путь" : p.CallsByTcp ? "по HTTP/2, так выбрано" : "по HTTP/3") + (m.Calls == null ? "" : ", " + m.Calls));
             return () =>
             {
                 Try(b, "Windows", () =>

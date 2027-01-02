@@ -242,6 +242,9 @@ namespace Rayline
             seconds++;
             if (!Running) { Found = null; lookAt = 0; }
             else if (lookAt != 0 && seconds >= lookAt) { lookAt = 0; LookAtDiscord(); }
+            if (!Running) tryCallsAt = 0;
+            else if (tryCallsAt != 0 && seconds >= tryCallsAt) { tryCallsAt = 0; TryCalls(); }
+            else if (seconds % 4 == 0 && !watching && CanHelpCalls && await Task.Run(() => Doctor.IsCalling)) WatchCall();
             // Who leaves it open for days hears of it as well. Without an answer it asks sooner.
             if (seconds % (askedForUpdate ? 21600 : 900) == 0) LookForUpdate(false);
             if (Running && !counting)
@@ -342,6 +345,10 @@ namespace Rayline
             Trouble = WayProblem = null;
             CanFallBack = false;
             WithoutUdp = crossing = false;
+            Calls = null;
+            leaveCalls.Cancel();
+            leaveCalls = new System.Threading.CancellationTokenSource();
+            if (Current.CallsByTcp && DateTime.UtcNow - Current.CallsSince > TimeSpan.FromDays(7)) Current.CallsByTcp = false;
             crossed = DateTime.MinValue;
             Notice = null;
             Forget();
@@ -435,6 +442,7 @@ namespace Rayline
             Phase = Phase.Running;
             Started = DateTime.UtcNow;
             lookAt = seconds + (Reach == Reach.All ? 14 : 3);
+            tryCallsAt = seconds + 2 + chance.Next(4);
             if (Moved != 0 && Reach == Reach.Chosen) Say("Порт " + Moved + " занят, сейчас работает " + port, 8);
             Tell();
         }
@@ -554,6 +562,7 @@ namespace Rayline
         {
             if (Phase == Phase.Off || Phase == Phase.Stopping) return;
             run++;
+            leaveCalls.Cancel();
             Phase = Phase.Stopping;
             Tell();
             // What came last goes first. So the programs get their old way back before the port closes.
@@ -764,6 +773,85 @@ namespace Rayline
             lookAt = seconds + 25;
             Task.Run(() => Doctor.RestartDiscord());
             Say("Перезапускаем Discord", 4);
+        }
+
+        // MARK: calls
+
+        /// What the last look at the way of calls has seen, for the report.
+        public string Calls { get; private set; }
+        int tryCallsAt;
+        bool tryingCalls, watching;
+        System.Threading.CancellationTokenSource leaveCalls = new System.Threading.CancellationTokenSource();
+        /// Calls go over UDP to the server now, and there is another way for them.
+        bool CanHelpCalls { get { return Running && !WithoutUdp && Current.CanMoveCalls && !Current.CallsByTcp && !Current.OtherWay && Reach != Reach.Sites && core != null; } }
+
+        /// Soon after the start, before somebody calls.
+        async void TryCalls()
+        {
+            if (tryingCalls || watching || !CanHelpCalls) return;
+            tryingCalls = true;
+            int mine = run, at = corePort;
+            var stop = leaveCalls.Token;
+            var line = await Task.Run(() =>
+            {
+                var first = Voice.Try(at, 4500, stop);
+                if (first == null || !first.Bad) return first;
+                Log.Note("calls: " + first + ", once more");
+                System.Threading.Thread.Sleep(1200);
+                return Voice.Try(at, 4500, stop);
+            });
+            tryingCalls = false;
+            if (mine != run || line == null) return;
+            Calls = line.ToString();
+            Log.Note("calls: " + line);
+            if (line.Bad && CanHelpCalls && !IsSlow()) MoveCalls();
+        }
+        /// Everything waits for the server, so it is not about UDP.
+        bool IsSlow() { return Trouble != null || !Online; }
+
+        async void WatchCall()
+        {
+            if (watching || tryingCalls || !CanHelpCalls) return;
+            watching = true;
+            int mine = run, at = corePort;
+            var stop = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(leaveCalls.Token);
+            var line = new Voice.Line();
+            var began = DateTime.UtcNow;
+            Log.Note("a call has begun");
+            var look = Task.Run(() => Voice.Watch(at, stop.Token, line));
+            while (await Task.WhenAny(look, Task.Delay(3000)) != look)
+                if (mine != run || at != corePort || !CanHelpCalls || !await Task.Run(() => Doctor.IsCalling)) stop.Cancel();
+            bool bad = look.Status == TaskStatus.RanToCompletion && look.Result;
+            watching = false;
+            Log.Note("the call: " + (int)(DateTime.UtcNow - began).TotalSeconds + " s, " + line);
+            if (mine != run) return;
+            Calls = "в звонке: " + line;
+            if (bad && CanHelpCalls && !IsSlow()) MoveCalls();
+        }
+
+        /// The core begins anew, as it reads its settings only then. `Lost` does the rest. It is kept, so
+        /// that it happens once.
+        async void MoveCalls()
+        {
+            var old = core;
+            int mine = run;
+            if (old == null || crossing) return;
+            Current.CallsByTcp = true;
+            Current.CallsSince = DateTime.UtcNow;
+            try { vault.Save(Current); } catch (Issue) { }
+            Log.Note("calls go over HTTP/2 now");
+            crossing = true;
+            Say("Сеть портит звонки по UDP, переводим их на TCP", 9);
+            await Task.Run(() => old.Stop());
+            await Task.Delay(9000);
+            if (mine != run || !Running) return;
+            // For the report: if it is no better now, it was not the way to the server.
+            int at = corePort;
+            var stop = leaveCalls.Token;
+            var line = await Task.Run(() => Voice.Try(at, 4500, stop));
+            if (mine != run || line == null) return;
+            Calls += ", после перехода " + line;
+            Log.Note("calls over HTTP/2: " + line);
         }
 
         // MARK: a newer build
