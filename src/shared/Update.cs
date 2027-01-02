@@ -67,7 +67,10 @@ namespace Rayline
         }
         static HttpWebRequest Ask(string name, IWebProxy way, int milliseconds)
         {
-            var ask = (HttpWebRequest)WebRequest.Create(Place + name);
+            // GitHub keeps the way to the last release for a while, and for who sends no Accept longer than
+            // for others. With a number that nobody has asked for it has to look.
+            var ask = (HttpWebRequest)WebRequest.Create(Place + name + "?" + DateTime.UtcNow.Ticks);
+            ask.Accept = "*/*";
             ask.Proxy = way;
             ask.Timeout = milliseconds;
             ask.ReadWriteTimeout = 15000;
@@ -76,7 +79,7 @@ namespace Rayline
             return ask;
         }
         /// Null if there is none. `reached` tells whether somebody has answered at all.
-        public static Update Look(int port, out bool reached, int milliseconds = 8000)
+        public static Update Look(int port, out bool reached, int milliseconds = 8000, int own = 0)
         {
             reached = false;
             foreach (var way in Ways(port))
@@ -88,7 +91,7 @@ namespace Rayline
                         var room = new char[65536];
                         int size = reader.ReadBlock(room, 0, room.Length);
                         reached = true;
-                        return Read(new string(room, 0, size), int.Parse(Names.Build));
+                        return Read(new string(room, 0, size), own > 0 ? own : int.Parse(Names.Build));
                     }
                 }
                 catch (WebException) { }

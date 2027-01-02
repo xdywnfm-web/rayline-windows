@@ -45,6 +45,8 @@ namespace Rayline
                 Console.WriteLine((bad ? "MOVE after " : "stays for ") + clock.ElapsedMilliseconds / 1000 + " s, " + line);
                 return 0;
             }
+            // What an older build would be offered now.
+            if (args.Length == 1 && args[0] == "--update") { bool reached; var u = Update.Look(0, out reached, 8000, 1); Console.WriteLine(!reached ? "no answer" : u == null ? "none" : "build " + u.Build); return 0; }
             if (args.Length == 1 && args[0] == "--calling") { Console.WriteLine(Doctor.IsCalling ? "a call" : "no call"); return 0; }
             // What the check of Discord sees here. It changes nothing.
             if (args.Length == 2 && args[0] == "--discord")
@@ -292,6 +294,38 @@ string forged = real.Replace("\\\"build\\\":", "\\\"build\\\":9");
                 Is(p.Client["endpoints"].Items.First(x => x["name"].AsText == udp["via"].AsText)["transport"].AsText.Contains("h3"), false, "calls over HTTP/2");
                 Is(Helper.Run(Names.CoreFile, "check -c run.json", vault.Folder(p)).Code, 0, "the core takes calls over HTTP/2");
                 p.CallsByTcp = false;
+                // Everything over UDP: a file of `--profile fast`, and one that has no other way at all.
+                var was = p.Client;
+                Func<string> ways = () =>
+                {
+                    var now = p.Run(1099, false);
+                    File.WriteAllText(Path.Combine(vault.Folder(p), "run.json"), now.ToString());
+                    Is(Helper.Run(Names.CoreFile, "check -c run.json", vault.Folder(p)).Code, 0, "the core takes these ways");
+                    return string.Join(" ", now["routes"].Items.Select(r => r["network"].AsText + ":" + now["endpoints"].Items.First(x => x["name"].AsText == r["via"].AsText)["transport"].AsText.Substring(6, 2)));
+                };
+                foreach (bool only in new[] { false, true })
+                {
+                    var file = Json.Parse(was.ToString());
+                    if (only)
+                    {
+                        file["endpoints"] = Json.List(file["endpoints"].Items.First(x => x["transport"].AsText.StartsWith("https-h3")));
+                        file["routes"] = Json.List();
+                        file["race_delay_ms"] = 0;
+                    }
+                    else
+                    {
+                        var h3 = file["endpoints"].Items.First(x => x["transport"].AsText.StartsWith("https-h3"))["name"];
+                        foreach (var r in file["routes"].Items) r["via"] = h3.AsText;
+                    }
+                    p.Client = file;
+                    Is(p.SitesOver, "HTTP/3", "all over UDP");
+                    Is(ways(), only ? "" : "tcp:h3 udp:h3", "as the file says");
+                    Is(p.LeaveUdp(), true, "it can leave UDP");
+                    Is(ways(), "tcp:h2 udp:h2", "nothing over UDP any more");
+                    Is(p.NeedsUdp, false, "and calls may stay there");
+                    (p.OtherWay, p.CallsByTcp) = (false, false);
+                }
+                p.Client = was;
                 p.Padding = "shield";
                 vault.Prepare(p, 1099, false, false);
                 Is(File.ReadAllText(Path.Combine(vault.Folder(p), "run.json")).Contains("\"padding\": \"shield\""), true, "the padding of a run");

@@ -142,8 +142,9 @@ namespace Rayline
         }
 
         /// Goes along with a call: a small question now and then, which drowns in the call itself. True as
-        /// soon as UDP falls silent again and again while TCP through the same server answers.
-        public static bool Watch(int port, CancellationToken stop, Line line)
+        /// soon as UDP falls silent again and again while TCP through the same server answers. If pages take
+        /// UDP as well, nobody can be asked about that, and then TCP is tried all the same.
+        public static bool Watch(int port, CancellationToken stop, Line line, bool apart = true)
         {
             const int silence = 950, window = 90000, enough = 3, first = 9, many = 30;
             var chance = new Random();
@@ -191,14 +192,16 @@ namespace Rayline
                         bool thin = line.Lost >= 20 && use.All(k => recent[k].Count == many), gone = quiet >= 8000, pause = quiet >= silence && !noted;
                         if (!thin && !gone && !pause) continue;
                         // If pages wait as well, the whole line is bad, and another transport would not help.
-                        if (Trace.Ask(Trace.One, port, 2500) == null)
+                        if (apart && Trace.Ask(Trace.One, port, 2500) == null)
                         {
                             noted = true;
                             last = watch.ElapsedMilliseconds;
                             foreach (var r in recent) r.Clear();
                             continue;
                         }
-                        if (thin || gone) return true;
+                        if (thin || gone && apart) return true;
+                        // The same silence goes on.
+                        if (noted) continue;
                         noted = true;
                         line.Silences++;
                         bad.Enqueue(watch.ElapsedMilliseconds);

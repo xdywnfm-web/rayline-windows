@@ -409,7 +409,8 @@ namespace Rayline
                 Notice = "Пробуем другой способ связи…";
                 Tell();
                 string why = reason;
-                profile.OtherWay = !profile.OtherWay;
+                bool calls = profile.CallsByTcp;
+                Cross(profile);
                 var old = core;
                 core = null;
                 await Task.Run(() => old.Stop());
@@ -423,7 +424,7 @@ namespace Rayline
                 if (mine != run) return false;
                 Notice = null;
                 Log.Note("the other way: " + (now == null ? "silent" : took + " ms") + ", load: " + better + ", sites over " + profile.SitesOver);
-                if (better == Trace.Flow.Frozen) { profile.OtherWay = !profile.OtherWay; reason = why ?? reason; }
+                if (better == Trace.Flow.Frozen) { profile.OtherWay = !profile.OtherWay; profile.CallsByTcp = calls; reason = why ?? reason; }
                 else
                 {
                     (seen, time, flow) = (now, took, better);
@@ -436,6 +437,14 @@ namespace Rayline
             Answer = time;
             Online = true;
             return true;
+        }
+        /// Pages take the other transport. If UDP was the bad one, calls leave it at the same time, and if it
+        /// is the good one, they come back to it.
+        static void Cross(Profile p)
+        {
+            bool udp = p.SitesOver == "HTTP/3";
+            p.OtherWay = !p.OtherWay;
+            (p.CallsByTcp, p.CallsSince) = (udp && p.CanMoveCalls, DateTime.UtcNow);
         }
         void Serve()
         {
@@ -707,7 +716,7 @@ namespace Rayline
             {
                 // The core begins anew with the other transport, and `Lost` does the rest.
                 crossed = DateTime.UtcNow;
-                Current.OtherWay = !Current.OtherWay;
+                Cross(Current);
                 Log.Note("sites go over " + Current.SitesOver + " now");
                 crossing = true;
                 var old = core;
@@ -783,7 +792,7 @@ namespace Rayline
         bool tryingCalls, watching;
         System.Threading.CancellationTokenSource leaveCalls = new System.Threading.CancellationTokenSource();
         /// Calls go over UDP to the server now, and there is another way for them.
-        bool CanHelpCalls { get { return Running && !WithoutUdp && Current.CanMoveCalls && !Current.CallsByTcp && !Current.OtherWay && Reach != Reach.Sites && core != null; } }
+        bool CanHelpCalls { get { return Running && !WithoutUdp && Current.CanMoveCalls && !Current.CallsByTcp && !Current.NeedsUdp && Reach != Reach.Sites && core != null; } }
 
         /// Soon after the start, before somebody calls.
         async void TryCalls()
@@ -818,7 +827,8 @@ namespace Rayline
             var line = new Voice.Line();
             var began = DateTime.UtcNow;
             Log.Note("a call has begun");
-            var look = Task.Run(() => Voice.Watch(at, stop.Token, line));
+            bool apart = Current.SitesOver != "HTTP/3";
+            var look = Task.Run(() => Voice.Watch(at, stop.Token, line, apart));
             while (await Task.WhenAny(look, Task.Delay(3000)) != look)
                 if (mine != run || at != corePort || !CanHelpCalls || !await Task.Run(() => Doctor.IsCalling)) stop.Cancel();
             bool bad = look.Status == TaskStatus.RanToCompletion && look.Result;
@@ -836,10 +846,9 @@ namespace Rayline
             var old = core;
             int mine = run;
             if (old == null || crossing) return;
-            Current.CallsByTcp = true;
-            Current.CallsSince = DateTime.UtcNow;
+            if (!Current.LeaveUdp()) return;
             try { vault.Save(Current); } catch (Issue) { }
-            Log.Note("calls go over HTTP/2 now");
+            Log.Note("calls go over HTTP/2 now, sites over " + (Current.SitesOver ?? "one way"));
             crossing = true;
             Say("Сеть портит звонки по UDP, переводим их на TCP", 9);
             await Task.Run(() => old.Stop());

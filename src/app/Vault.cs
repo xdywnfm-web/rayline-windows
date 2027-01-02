@@ -138,11 +138,22 @@ namespace Rayline
             return route["network"].AsText == "tcp" && route["ports"].Count + route["domains"].Count + route["ips"].Count + route["lists"].Count == 0 &&
                 (route["via"].AsText == h2 || route["via"].AsText == h3);
         }
+        /// Everything goes over UDP, and the file names no other way. The same server answers over TCP as
+        /// well, as it is a web site there, and takes the same login.
+        bool IsOnlyUdp
+        {
+            get
+            {
+                var all = Ends.ToList();
+                return all.Count == 1 && Transport(all[0]).StartsWith("https-h3") && all[0]["ech"].IsNull && Client["endpoints"].Count == 1 && Client["routes"].Count == 0;
+            }
+        }
         /// The same server takes TCP over HTTP/2 and over HTTP/3, and the profile has both.
         public bool HasOtherWay
         {
             get
             {
+                if (IsOnlyUdp) return true;
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
                 return h2 != null && h3 != null && Client["routes"].Items.Any(r => IsForSites(r, h2, h3));
             }
@@ -152,6 +163,7 @@ namespace Rayline
         {
             get
             {
+                if (IsOnlyUdp) return OtherWay ? "HTTP/2" : "HTTP/3";
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
                 var route = Client["routes"].Items.FirstOrDefault(r => IsForSites(r, h2, h3));
                 return route == null ? null : route["via"].AsText == h3 != OtherWay ? "HTTP/3" : "HTTP/2";
@@ -171,10 +183,30 @@ namespace Rayline
         {
             get
             {
+                if (IsOnlyUdp) return true;
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
                 return Client["routes"].Items.Any(r => IsForCalls(r, h2, h3));
             }
         }
+
+        static Json Lead(string network, string way)
+        {
+            var r = Json.Object();
+            r["network"] = network;
+            r["via"] = way;
+            return r;
+        }
+        /// UDP does not do well on this network, so nothing takes it any more. False if something has to.
+        public bool LeaveUdp()
+        {
+            bool sites = SitesOver == "HTTP/3";
+            if (sites && (OtherWay || !HasOtherWay)) return false;
+            if (sites) OtherWay = true;
+            if (CanMoveCalls) (CallsByTcp, CallsSince) = (true, DateTime.UtcNow);
+            return true;
+        }
+        /// The pages took TCP in the file and have been moved to UDP, because TCP is the worse one here.
+        public bool NeedsUdp { get { return OtherWay && SitesOver == "HTTP/3"; } }
 
         /// The settings for one run. The file of the profile stays as it came.
         internal Json Run(int port, bool onlyEch)
@@ -183,7 +215,22 @@ namespace Rayline
             c["listen"] = "127.0.0.1:" + port;
             // At the end nobody waits for flows that are still open.
             if (c["limits"].Is == Json.Kind.Object) c["limits"]["drain_secs"] = 1;
-            if (OtherWay && HasOtherWay)
+            if (IsOnlyUdp)
+            {
+                if (OtherWay || CallsByTcp)
+                {
+                    var udp = c["endpoints"].Items.First();
+                    var tcp = Json.Parse(udp.ToString());
+                    string one = udp["name"].AsText ?? "https-h3", two = "https-h2";
+                    udp["name"] = one;
+                    tcp["name"] = two;
+                    tcp["transport"] = two;
+                    tcp.Remove("udp_repair");
+                    c["endpoints"] = Json.List(tcp, udp);
+                    c["routes"] = Json.List(Lead("tcp", OtherWay ? two : one), Lead("udp", CallsByTcp ? two : one));
+                }
+            }
+            else if (OtherWay && HasOtherWay)
             {
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
                 foreach (var r in c["routes"].Items.Where(r => IsForSites(r, h2, h3)))
@@ -193,7 +240,7 @@ namespace Rayline
                     if (quic) r.Remove("fallback"); else r["fallback"] = Json.List(h2);
                 }
             }
-            if (CallsByTcp && CanMoveCalls)
+            if (CallsByTcp && CanMoveCalls && !IsOnlyUdp)
             {
                 string h2 = Named("https-h2"), h3 = Named("https-h3-datagram") ?? Named("https-h3");
                 foreach (var r in c["routes"].Items.Where(r => IsForCalls(r, h2, h3))) { r["via"] = h2; r.Remove("fallback"); }
